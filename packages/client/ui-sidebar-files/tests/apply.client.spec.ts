@@ -48,14 +48,16 @@ async function boot() {
     }),
   }
   const workspaceFiles = { list: vi.fn() }
+  const session = { canOpenWorkspacePath: vi.fn(() => Promise.resolve({ ok: true, value: true })) }
   ctx.provide('sidebarRightTabs', tabs as never)
   ctx.provide('slots', slots as never)
   ctx.provide('locale', locale as never)
-  ctx.provide('remote', { workspaceFiles } as never)
+  ctx.provide('remote', { workspaceFiles, session } as never)
   ctx.provide('remote.workspaceFiles', workspaceFiles as never)
+  ctx.provide('remote.session', session as never)
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
-  return { tabs, registered, dictionaries, fiber }
+  return { tabs, registered, dictionaries, session, fiber }
 }
 
 describe('ui-sidebar-files apply', () => {
@@ -80,6 +82,11 @@ describe('ui-sidebar-files apply', () => {
     ])
     expect(registered[0]?.store).toBeDefined()
     expect(typeof registered[0]?.inject).toBe('function')
+  })
+
+  it('asks the Host for its desktop answer while registering', async () => {
+    const { session } = await boot()
+    expect(session.canOpenWorkspacePath).toHaveBeenCalledTimes(1)
   })
 
   it('takes every registration back when the plugin is disposed', async () => {

@@ -3,7 +3,9 @@
  *
  * The failure lines name what the tree could not list, one code each, because a
  * directory that is gone, one outside the workspace, and a path that is not a
- * directory each suggest a different next step.
+ * directory each suggest a different next step. The `native.*` keys name the two
+ * desktop actions a file row offers and the Host's own words when one of them
+ * fails.
  *
  * The namespace merge lives with its key set so that any module naming
  * `TranslateNS<'sidebarFiles'>` or `PropsLocale<'sidebarFiles'>` needs only this
@@ -29,6 +31,9 @@ export const zh = {
   noWorkspace: '这个会话没有工作区目录。',
   reload: '重新读取',
   'entry.other': '这不是文件或目录，没法打开。',
+  'native.open': '用默认应用打开',
+  'native.reveal': '在文件夹中显示',
+  'native.failed': '打开失败：{message}',
   'error.notFound': '这个目录不在了。可能已被移动或删除。',
   'error.outsideWorkspace': '这个目录在工作区之外，侧栏不会读取它。',
   'error.notDirectory': '这不是一个目录。',
@@ -49,6 +54,9 @@ export const en = {
   noWorkspace: 'This session has no workspace directory.',
   reload: 'Reload',
   'entry.other': 'Not a file or a directory, so it cannot be opened.',
+  'native.open': 'Open in the default application',
+  'native.reveal': 'Show in the file manager',
+  'native.failed': 'Open failed: {message}',
   'error.notFound': 'That directory is gone. It may have been moved or deleted.',
   'error.outsideWorkspace': 'That directory is outside the workspace, so the sidebar will not read it.',
   'error.notDirectory': 'That is not a directory.',

@@ -10,6 +10,7 @@ import { render } from '@testing-library/react'
 import type { RenderResult } from '@testing-library/react'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
+import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -18,6 +19,7 @@ import { filesFace } from '../src/client/face.ts'
 import type { FilesInjected } from '../src/client/face.ts'
 import { FilesBody } from '../src/client/FilesBody.tsx'
 import type { FilesBodyProps } from '../src/client/FilesBody.tsx'
+import { NativeOpenController } from '../src/client/native-open.ts'
 import { zh } from '../src/client/locales.ts'
 import { createFilesStore } from '../src/client/store.ts'
 import { scriptedList } from './scripted-list.client.ts'
@@ -45,6 +47,17 @@ interface MockedTabActions {
   readonly close: Mock<SidebarRightTabActions['close']>
 }
 
+/** The Remote slice native opening calls, as recording mocks. */
+export interface MockedNativeRemote {
+  readonly workspaceFiles: {
+    readonly stat: Mock<ClientRemote['workspaceFiles']['stat']>
+  }
+  readonly session: {
+    readonly canOpenWorkspacePath: Mock<ClientRemote['session']['canOpenWorkspacePath']>
+    readonly openWorkspacePath: Mock<ClientRemote['session']['openWorkspacePath']>
+  }
+}
+
 /** What a spec holds after mounting: the rendered view and every hand on the tree. */
 export interface Mounted {
   readonly view: RenderResult
@@ -53,13 +66,37 @@ export interface Mounted {
   readonly face: FilesInjected
   readonly controller: AbortController
   readonly tabActions: MockedTabActions
+  readonly native: MockedNativeRemote
+  readonly nativeOpen: NativeOpenController
 }
 
 /** One store instance, one face, one owner share. */
-function harness(cwd: string | null) {
+function harness(cwd: string | null, desktop: boolean) {
   const instance = createFilesStore().create()
   const script = scriptedList()
-  const face = filesFace(script.list)(SESSION, instance.actions)
+  const native: MockedNativeRemote = {
+    workspaceFiles: {
+      // The Host resolves the row's own absolute path to itself; a spec that
+      // needs another answer replaces this mock.
+      stat: vi.fn<ClientRemote['workspaceFiles']['stat']>(
+        (_scope, path) => Promise.resolve({ ok: true, value: { absolutePath: path, version: 'v1' } }),
+      ),
+    },
+    session: {
+      canOpenWorkspacePath: vi.fn<ClientRemote['session']['canOpenWorkspacePath']>(
+        () => Promise.resolve({ ok: true, value: desktop }),
+      ),
+      openWorkspacePath: vi.fn<ClientRemote['session']['openWorkspacePath']>(
+        () => Promise.resolve({ ok: true, value: { opened: true } }),
+      ),
+    },
+  }
+  const nativeOpen = new NativeOpenController(native)
+  // The controller's own once-per-page read is covered in its spec; the body
+  // harness publishes the answer the Host would have given, synchronously.
+  nativeOpen.available.set(desktop)
+  const face = filesFace(script.list, nativeOpen)(SESSION, instance.actions)
+  const { hooks, ...business } = face
   const controller = new AbortController()
   const tabActions: MockedTabActions = {
     openResource: vi.fn<SidebarRightTabActions['openResource']>(),
@@ -83,18 +120,21 @@ function harness(cwd: string | null) {
     useSessions: <S,>(sel: (s: SessionListState) => S) => sel(sessions),
     useStore: hookOf(instance),
     actions: instance.actions,
-    ...face,
+    ...business,
+    useNativeOpenState: hookOf(hooks.nativeOpenState),
+    useNativeOpenAvailable: hookOf(hooks.nativeOpenAvailable),
     t: makeTranslate(zh),
   }
-  return { instance, script, face, controller, tabActions, shared }
+  return { instance, script, face, controller, tabActions, native, nativeOpen, shared }
 }
 
 /**
  * Mount the body.
  * @param cwd - the session's working directory as `useSessions` reports it; `null` for a session without one.
+ * @param desktop - the Host's answer to whether it has a desktop opener.
  */
-export function mountBody(cwd: string | null = ROOT): Mounted {
-  const { shared, ...hands } = harness(cwd)
+export function mountBody(cwd: string | null = ROOT, desktop = true): Mounted {
+  const { shared, ...hands } = harness(cwd, desktop)
   const view = render(<FilesBody {...shared as unknown as FilesBodyProps} />)
   return { ...hands, view }
 }

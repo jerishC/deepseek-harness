@@ -19,9 +19,10 @@
  * so no later settlement writes to it.
  */
 import type { ClientRemote, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
-import type { BoundActions } from '@deepseek-ai/dsh-client-store'
+import type { BoundActions, ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { NativeOpenState } from './native-open.ts'
 import type { DirLevel, createFilesStore } from './store.ts'
 
 /**
@@ -71,6 +72,34 @@ export function childPath(parent: string, name: string): string {
   return `${parent.replace(/[/\\]+$/, '')}/${name}`
 }
 
+/**
+ * The native-open half the tree forwards: the two gestures and the state they
+ * publish. `NativeOpenController` satisfies this shape, and the tree never
+ * learns more about how a path reaches the desktop than this.
+ */
+export interface NativeOpenGestures {
+  /**
+   * Hand one row to the desktop's own application.
+   * @param sessionId - the Session whose workspace resolves the path.
+   * @param path - the row's absolute path.
+   * @param signal - the tab record's lifetime.
+   * @returns after the gesture settles.
+   */
+  readonly open: (sessionId: SessionId, path: string, signal: AbortSignal) => Promise<void>
+  /**
+   * Show one row in the desktop's file manager.
+   * @param sessionId - the Session whose workspace resolves the path.
+   * @param path - the row's absolute path.
+   * @param signal - the tab record's lifetime.
+   * @returns after the gesture settles.
+   */
+  readonly reveal: (sessionId: SessionId, path: string, signal: AbortSignal) => Promise<void>
+  /** Whether the Host has a desktop opener; null until it answered. */
+  readonly available: ObservableSnapshot<boolean | null>
+  /** Gesture state keyed by absolute path. */
+  readonly state: ObservableSnapshot<NativeOpenState>
+}
+
 /** The tree's injected business face, as the body receives it. */
 export interface FilesInjected {
   /**
@@ -95,15 +124,24 @@ export interface FilesInjected {
    * @param signal - the tab record's lifetime.
    */
   readonly toggle: (tabId: TabId, path: string, loaded: boolean, signal: AbortSignal) => void
+  /** Native-open gestures behind the row actions (see `native-open.ts`). */
+  readonly nativeOpen: Pick<NativeOpenGestures, 'open' | 'reveal'>
+  /** Selector-hook sources: per-row gesture state and whether a desktop opener exists. */
+  readonly hooks: {
+    readonly nativeOpenState: ObservableSnapshot<NativeOpenState>
+    readonly nativeOpenAvailable: ObservableSnapshot<boolean | null>
+  }
 }
 
 /**
- * Bind the tree's face to one directory listing.
+ * Bind the tree's face to one directory listing and one native opener.
  * @param list - the bound `workspaceFiles.list` call.
+ * @param native - the desktop gestures and their state sources.
  * @returns the Slot `inject` factory: session and bound actions in, face out.
  */
 export function filesFace(
   list: ListWorkspaceDirectory,
+  native: NativeOpenGestures,
 ): (sessionId: SessionId, actions: BoundActions<ReturnType<typeof createFilesStore>>) => FilesInjected {
   return (
     sessionId: SessionId,
@@ -144,6 +182,13 @@ export function filesFace(
         actions.toggled(tabId, path)
         if (!loaded) load(tabId, path, signal)
       },
+      // Bound rather than passed by reference: the face hands these out as
+      // standalone callbacks, and the controller's methods need their receiver.
+      nativeOpen: {
+        open: (sessionId, path, signal) => native.open(sessionId, path, signal),
+        reveal: (sessionId, path, signal) => native.reveal(sessionId, path, signal),
+      },
+      hooks: { nativeOpenState: native.state, nativeOpenAvailable: native.available },
     }
   }
 }

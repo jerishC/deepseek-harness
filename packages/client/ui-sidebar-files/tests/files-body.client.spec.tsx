@@ -5,9 +5,11 @@
  * What is asserted is the reader's contract: the root lists itself on mount,
  * rows come out directories-first, a directory click asks for exactly that
  * level, a file click opens exactly that session-scoped `file:` address through
- * the owner, an `other` entry is shown but not clickable, the tree says when it
- * was cut or could not be read, and reload asks again for the expanded levels
- * only. The two pure helpers the rows are built from are checked on their own.
+ * the owner — or, for a name the sidebar has no renderer for, reaches the
+ * desktop instead — an `other` entry is shown but not clickable, the tree says
+ * when it was cut or could not be read, and reload asks again for the expanded
+ * levels only. The two pure helpers the rows are built from are checked on their
+ * own.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
@@ -191,6 +193,91 @@ describe('FilesBody', () => {
     expect(instance.getSnapshot().byTab[TAB]).toBeUndefined()
     expect(view.container.querySelector('[data-files-state="tree"]')).toBeNull()
     expect(script.list).toHaveBeenCalledTimes(1)
+  })
+})
+
+const DESKTOP_LEVEL: DirLevel = {
+  entries: [
+    { name: 'README.md', type: 'file', size: 12 },
+    { name: 'Report.docx', type: 'file', size: 900 },
+    { name: 'src', type: 'directory' },
+  ],
+  truncated: false,
+}
+
+/** Let a gesture the click started run to its settlement. */
+async function settleGesture(): Promise<void> {
+  await act(async () => { await Promise.resolve() })
+}
+
+describe('FilesBody desktop actions', () => {
+  it('hands a document the sidebar cannot render to the desktop instead of opening a pane', async () => {
+    const { view, script, tabActions, native } = mountBody()
+    await act(() => script.settle({ ok: true, value: DESKTOP_LEVEL }))
+    fireEvent.click(view.container.querySelector(`[data-files-path="${ROOT}/Report.docx"] > button`)!)
+    await settleGesture()
+    expect(native.workspaceFiles.stat).toHaveBeenCalledWith(SESSION, `${ROOT}/Report.docx`, expect.any(AbortSignal))
+    expect(native.session.openWorkspacePath).toHaveBeenCalledWith(
+      { path: `${ROOT}/Report.docx` }, expect.any(AbortSignal),
+    )
+    expect(tabActions.openResource).not.toHaveBeenCalled()
+  })
+
+  it('keeps opening a file the pane does render in the pane', async () => {
+    const { view, script, tabActions, native } = mountBody()
+    await act(() => script.settle({ ok: true, value: DESKTOP_LEVEL }))
+    fireEvent.click(view.container.querySelector(`[data-files-path="${ROOT}/README.md"] > button`)!)
+    await settleGesture()
+    expect(tabActions.openResource).toHaveBeenCalledWith(fileAddressFor(SESSION, ROOT, `${ROOT}/README.md`))
+    expect(native.session.openWorkspacePath).not.toHaveBeenCalled()
+  })
+
+  it('offers both desktop actions on every file row, without also opening the pane', async () => {
+    const { view, script, tabActions, native } = mountBody()
+    await act(() => script.settle({ ok: true, value: DESKTOP_LEVEL }))
+    const row = view.container.querySelector(`[data-files-path="${ROOT}/README.md"]`)!
+    expect(row.querySelector('[data-files-native-open]')?.getAttribute('aria-label')).toBe(zh['native.open'])
+    expect(row.querySelector('[data-files-native-reveal]')?.getAttribute('aria-label')).toBe(zh['native.reveal'])
+
+    fireEvent.click(row.querySelector('[data-files-native-open]')!)
+    await settleGesture()
+    expect(native.session.openWorkspacePath).toHaveBeenLastCalledWith(
+      { path: `${ROOT}/README.md` }, expect.any(AbortSignal),
+    )
+
+    fireEvent.click(row.querySelector('[data-files-native-reveal]')!)
+    await settleGesture()
+    expect(native.session.openWorkspacePath).toHaveBeenLastCalledWith(
+      { path: `${ROOT}/README.md`, action: 'reveal' }, expect.any(AbortSignal),
+    )
+    expect(tabActions.openResource).not.toHaveBeenCalled()
+  })
+
+  it('offers no desktop action and no diversion when the Host has no opener', async () => {
+    const { view, script, tabActions, native } = mountBody(ROOT, false)
+    await act(() => script.settle({ ok: true, value: DESKTOP_LEVEL }))
+    expect(view.container.querySelector('[data-files-native-open]')).toBeNull()
+    fireEvent.click(view.container.querySelector(`[data-files-path="${ROOT}/Report.docx"] > button`)!)
+    await settleGesture()
+    expect(native.session.openWorkspacePath).not.toHaveBeenCalled()
+    expect(tabActions.openResource).toHaveBeenCalledWith(
+      fileAddressFor(SESSION, ROOT, `${ROOT}/Report.docx`),
+    )
+  })
+
+  it('marks a refused gesture on the row and keeps the Host\'s own words', async () => {
+    const { view, script, native } = mountBody()
+    native.session.openWorkspacePath.mockResolvedValue({
+      ok: false, error: new RemoteError('gateway/internal', 'no association', {}),
+    })
+    await act(() => script.settle({ ok: true, value: DESKTOP_LEVEL }))
+    fireEvent.click(view.container.querySelector('[data-files-native-open]')!)
+    await settleGesture()
+    const tools = view.container.querySelector('[data-files-native-phase]')
+    expect(tools?.getAttribute('data-files-native-phase')).toBe('failed')
+    expect(tools?.getAttribute('title')).toBe('打开失败：no association')
+    expect(view.container.querySelector('[data-files-native-open]')?.hasAttribute('data-files-native-failed')).toBe(true)
+    expect(view.container.querySelector('[data-files-native-open]')?.getAttribute('aria-busy')).toBeNull()
   })
 })
 

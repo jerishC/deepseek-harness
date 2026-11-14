@@ -98,6 +98,7 @@
 }
 
 .item {
+  position: relative;
   margin: 0;
   padding: 0;
 }
@@ -120,8 +121,81 @@
   cursor: pointer;
 }
 
+/* A row that carries the desktop actions keeps their width clear, so a long
+   name is ellipsized before it runs under them rather than beneath the icons. */
+.rowWithTools {
+  padding-right: 52px;
+}
+
 .row:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* The desktop actions of one file row: hidden until the row is pointed at or
+   one of them holds focus, then laid over its right end. They share the row's
+   hover fill so the pair reads as part of the row they belong to. */
+.rowTools {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  padding-left: 4px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-radius: 8px;
+  opacity: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.item:hover .rowTools,
+.item:focus-within .rowTools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* A gesture in flight or a failure the reader has not seen yet stays visible
+   with the pointer elsewhere: busy says something is happening, and the error
+   ink would otherwise be hidden exactly when it matters. */
+.rowTools[data-files-native-phase='opening'],
+.rowTools[data-files-native-phase='revealing'],
+.rowTools[data-files-native-phase='failed'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The same 28px circle as the pane's own tools, at the row's scale. */
+.rowTool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1;
+  background: transparent;
+  border: none;
+  border-radius: 22px;
+  cursor: pointer;
+}
+
+.rowTool:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.rowTool[aria-busy] {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: progress;
+}
+
+/* A gesture the desktop refused keeps the error ink until the next attempt, so
+   a row that looks untouched still says something went wrong. */
+.rowTool[data-files-native-failed] {
+  color: var(--dsw-alias-label-error);
 }
 
 /* The folder glyph rides the tertiary ink, as the workspace tree's does (ui-workspace Rows `.slot`). */

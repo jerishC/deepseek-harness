@@ -4,24 +4,31 @@
  * Everything the tree keeps lives in its store, keyed by tab; everything it asks
  * for goes through its injected face. The component itself only decides what to
  * draw for each absolute path and what a click means: a directory toggles, a
- * file opens through the owner's `tabActions` for a `file:` viewer to claim, and
- * anything else is shown but refuses to open. The header row is the text
- * preview's: the root's path, directories greyed and the last segment in full
- * ink, then the one control at its end, reload, which drops every listed level
- * and asks again for the expanded ones.
+ * file opens through the owner's `tabActions` for a `file:` viewer to claim,
+ * anything else is shown but refuses to open, and a file the sidebar has no
+ * renderer for — a Word document, an archive — is handed to the desktop instead
+ * of into a pane that could only report it cannot read it. Every file row also
+ * carries the two desktop actions on hover, for the reader who wants the local
+ * application rather than the pane. The header row is the text preview's: the
+ * root's path, directories greyed and the last segment in full ink, then the one
+ * control at its end, reload, which drops every listed level and asks again for
+ * the expanded ones.
  */
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import clsx from 'clsx'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
-import type { PropsLocale, PropsRuntime, PropsStore, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime, PropsStore, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import {
-  FileTypeIcon, IconFolderClose16, IconFolderOpen16, IconRefreshOutline16, classifyFileType,
+  FileTypeIcon, IconFolderClose16, IconFolderOpen16, IconFolderOpenOutline16, IconRefreshOutline16,
+  IconRightUpOutline16, classifyFileType,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { fileAddressFor, pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceDirectoryEntry } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { childPath } from './face.ts'
 import type { FilesInjected } from './face.ts'
+import { opensNatively } from './native-open.ts'
+import type { NativeOpenState } from './native-open.ts'
 import type {} from './locales.ts'
 import type { FilesTabState, createFilesStore } from './store.ts'
 import css from './FilesBody.module.css'
@@ -30,7 +37,7 @@ import css from './FilesBody.module.css'
 export type FilesBodyProps =
   & PropsRuntime<'sidebar.right.pane.tab'>
   & PropsStore<ReturnType<typeof createFilesStore>>
-  & FilesInjected
+  & InjectFace<FilesInjected>
   & PropsLocale<'sidebarFiles'>
 
 /** Natural, case-insensitive name order, so `file2` precedes `file10`. */
@@ -100,12 +107,70 @@ function usePathClipped(
 }
 /* jscpd:ignore-end */
 
-/** What every level shares: the tab's tree and the two gestures. */
+/** The desktop half one row draws: whether it can act at all, and each path's gesture state. */
+interface NativeOpenRows {
+  /** Whether this deployment has a desktop opener; false while the Host has not answered. */
+  readonly available: boolean
+  /** Gesture state, keyed by absolute path. */
+  readonly state: NativeOpenState
+  /** Hand one row to the desktop's own application. */
+  readonly open: (path: string) => void
+  /** Show one row in the desktop's file manager. */
+  readonly reveal: (path: string) => void
+}
+
+/** What every level shares: the tab's tree and the gestures. */
 interface TreeContext {
   readonly state: FilesTabState
   readonly onToggle: (path: string) => void
   readonly onOpen: (path: string) => void
+  readonly native: NativeOpenRows
   readonly t: TranslateNS<'sidebarFiles'>
+}
+
+/**
+ * The two desktop actions one file row offers on hover.
+ *
+ * A gesture in flight marks its button busy; a failed one carries the Host's own
+ * words as the tooltip, on the row, so the reader learns why nothing appeared.
+ * @param props - the row's absolute path and the tree it belongs to.
+ * @returns the hover-revealed action pair.
+ */
+function RowActions({ path, tree }: { path: string; tree: TreeContext }): ReactNode {
+  const { t } = tree
+  const gesture = tree.native.state[path]
+  const busy = gesture?.phase === 'opening' || gesture?.phase === 'revealing'
+  const failure = gesture?.phase === 'failed' ? gesture.message : undefined
+  return (
+    <span
+      className={css.rowTools}
+      data-files-native-phase={gesture?.phase}
+      title={failure === undefined ? undefined : t('native.failed', { message: failure })}
+    >
+      <button
+        type="button"
+        className={css.rowTool}
+        data-files-native-open
+        data-files-native-failed={failure === undefined ? undefined : ''}
+        aria-label={t('native.open')}
+        aria-busy={busy ? true : undefined}
+        title={failure === undefined ? t('native.open') : t('native.failed', { message: failure })}
+        onClick={() => { tree.native.open(path) }}
+      >
+        <IconRightUpOutline16 size={14} />
+      </button>
+      <button
+        type="button"
+        className={css.rowTool}
+        data-files-native-reveal
+        aria-label={t('native.reveal')}
+        title={t('native.reveal')}
+        onClick={() => { tree.native.reveal(path) }}
+      >
+        <IconFolderOpenOutline16 size={14} />
+      </button>
+    </span>
+  )
 }
 
 /** One entry's row, and its children when it is an expanded directory. */
@@ -126,10 +191,15 @@ function Entry({ parent, entry, tree }: { parent: string; entry: WorkspaceDirect
   if (entry.type === 'file') {
     return (
       <li className={css.item} data-files-entry="file" data-files-path={path}>
-        <button type="button" className={css.row} onClick={() => { tree.onOpen(path) }}>
+        <button
+          type="button"
+          className={clsx(css.row, tree.native.available && css.rowWithTools)}
+          onClick={() => { tree.onOpen(path) }}
+        >
           <FileTypeIcon kind={classifyFileType(entry.name)} size={16} className={css.fileIcon} />
           <span className={css.name}>{entry.name}</span>
         </button>
+        {tree.native.available && <RowActions path={path} tree={tree} />}
       </li>
     )
   }
@@ -168,12 +238,15 @@ function Level({ path, tree }: { path: string; tree: TreeContext }): ReactNode {
 
 /** The file tree's body: the workspace root and whatever the reader has opened under it. */
 export function FilesBody({
-  useTabInfo, sessionId, useSessions, useStore, actions, start, load, toggle, t,
+  useTabInfo, sessionId, useSessions, useStore, actions, start, load, toggle,
+  nativeOpen, useNativeOpenState, useNativeOpenAvailable, t,
 }: FilesBodyProps): ReactNode {
   const { tab } = useTabInfo()
   const { signal, actions: tabActions } = tab
   const cwd = useSessions(sessions => sessions.byId[sessionId]?.cwd)
   const state = useStore(store => store.byTab[tab.id])
+  const gestureState = useNativeOpenState(value => value)
+  const desktop = useNativeOpenAvailable(value => value === true)
   const pathRef = useRef<HTMLDivElement>(null)
   const pathTextRef = useRef<HTMLSpanElement>(null)
   usePathClipped(pathRef, pathTextRef, state?.root)
@@ -196,7 +269,22 @@ export function FilesBody({
     state,
     onToggle: (path) => { toggle(tab.id, path, state.levels[path] !== undefined, signal) },
     // Every row is under the tree's root, so its address is session-relative.
-    onOpen: (path) => { tabActions.openResource(fileAddressFor(sessionId, state.root, path)) },
+    // A name the sidebar has no renderer for goes to the desktop instead: the
+    // pane would read it as text, fail on the first non-UTF-8 byte, and report
+    // only that. Without a desktop opener the row keeps the pane's behavior.
+    onOpen: (path) => {
+      if (desktop && opensNatively(path)) {
+        void nativeOpen.open(sessionId, path, signal)
+        return
+      }
+      tabActions.openResource(fileAddressFor(sessionId, state.root, path))
+    },
+    native: {
+      available: desktop,
+      state: gestureState,
+      open: (path) => { void nativeOpen.open(sessionId, path, signal) },
+      reveal: (path) => { void nativeOpen.reveal(sessionId, path, signal) },
+    },
     t,
   }
   // Reload drops every level and asks again for the expanded ones; a collapsed

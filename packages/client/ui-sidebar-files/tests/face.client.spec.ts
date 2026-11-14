@@ -12,10 +12,11 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceDirectoryListing } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { childPath, createList, filesFace } from '../src/client/face.ts'
-import type { WorkspaceFilesListRemote } from '../src/client/face.ts'
+import type { NativeOpenGestures, WorkspaceFilesListRemote } from '../src/client/face.ts'
 import { createFilesStore } from '../src/client/store.ts'
 import type { DirLevel } from '../src/client/store.ts'
 import { scriptedList } from './scripted-list.client.ts'
@@ -27,11 +28,22 @@ const TAB = 'tab-1' as TabId
 
 const LEVEL: DirLevel = { entries: [{ name: 'src', type: 'directory' }], truncated: false }
 
+/** The desktop half the face forwards: recorded gestures over real state sources. */
+function desktop(): NativeOpenGestures {
+  return {
+    open: vi.fn(async () => {}),
+    reveal: vi.fn(async () => {}),
+    available: createSnapshotStore<boolean | null>(true),
+    state: createSnapshotStore({}),
+  }
+}
+
 function mount() {
   const instance = createFilesStore().create()
   const script = scriptedList()
-  const face = filesFace(script.list)(SESSION, instance.actions)
-  return { ...script, face, snapshot: () => instance.getSnapshot().byTab[TAB] }
+  const native = desktop()
+  const face = filesFace(script.list, native)(SESSION, instance.actions)
+  return { ...script, face, native, snapshot: () => instance.getSnapshot().byTab[TAB] }
 }
 
 describe('filesFace', () => {
@@ -106,6 +118,16 @@ describe('filesFace', () => {
     await settleLatest({ ok: true, value: LEVEL })
     await settle({ ok: false, error: new RemoteError('workspace-file/not-found', 'gone', { path: ROOT }) })
     expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'ready', level: LEVEL })
+  })
+
+  it('forwards the desktop gestures as standalone callbacks and publishes its state sources as hooks', () => {
+    const { face, native } = mount()
+    const signal = new AbortController().signal
+    void face.nativeOpen.open(SESSION, ROOT, signal)
+    expect(native.open).toHaveBeenCalledWith(SESSION, ROOT, signal)
+    void face.nativeOpen.reveal(SESSION, `${ROOT}/x`, signal)
+    expect(native.reveal).toHaveBeenCalledWith(SESSION, `${ROOT}/x`, signal)
+    expect(face.hooks).toEqual({ nativeOpenState: native.state, nativeOpenAvailable: native.available })
   })
 })
 
