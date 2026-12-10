@@ -77,7 +77,7 @@ Read these pages when the deliverables surface is not enough. They move from the
 
 #### What the model sees
 
-One fixed paragraph instructs the model to name primary files from successful creation or modification calls in its final response and to format those and any other changed-file references as exact-path or unique-basename Markdown inline code, such as `out/report.html`.
+One fixed paragraph instructs the model to name primary files from successful creation or modification calls in its final response and to format those and any other changed-file references as exact-path or unique-basename Markdown inline code, such as `out/report.html`. The same paragraph requires every file the user is meant to open or keep — screenshots, screen recordings, logs, reports, exported assets — to be delivered with its full absolute path printed one per line, a `present` call, and the facts that file needs (dimensions, frame count, duration, which capture is authoritative, and any capture limitation), so a delivery never leaves the user hunting through a directory.
 
 #### Token effect
 

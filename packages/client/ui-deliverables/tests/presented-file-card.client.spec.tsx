@@ -32,6 +32,24 @@ it.each([
   expect(p.onAction).toHaveBeenCalledTimes(2)
 })
 
+it('opens the card action menu on right click, so the folder is one gesture away', () => {
+  const p = props()
+  const view = render(<PresentedFileCard {...p} />)
+  fireEvent.contextMenu(view.container.querySelector('[data-presented-file]')!)
+  expect(p.onPreview).not.toHaveBeenCalled()
+  fireEvent.click(view.getByRole('menuitem', { name: /Show in Finder/ }))
+  expect(p.onAction).toHaveBeenCalledWith('reveal')
+})
+
+it('leaves the browser menu alone where no desktop can act on the file', () => {
+  const p = props()
+  const view = render(<PresentedFileCard {...p} host={{ ...p.host, available: false }} />)
+  const card = view.container.querySelector('[data-presented-file]')!
+  // A suppressed native menu with no replacement would be a dead card.
+  expect(fireEvent.contextMenu(card)).toBe(true)
+  expect(view.queryByRole('menu')).toBeNull()
+})
+
 it('dismisses the menu with Escape or an outside click without launching anything', () => {
   const p = props()
   const view = render(<PresentedFileCard {...p} />)

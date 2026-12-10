@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** ToolCallTree-owned root/subcall markers and selection projection. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { createElement } from 'react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -97,5 +98,30 @@ describe('ToolCallTree', () => {
     const block = root('w1', { name: 'read', argsRaw: '{"path":"/h/docs/a.ts"}' })
     const view = render(<ToolCallTree {...props(block, 'w1', '/h')} />)
     expect(view.getByText('~/docs/a.ts')).toBeTruthy()
+  })
+
+  it('offers the containing folder from a row that names a file', () => {
+    // The tree owns one handler for every row, so a toolview gains the gesture by
+    // rendering its resolved path where the row can be found from the pointer.
+    const block = root('r1', null)
+    const revealFile = vi.fn()
+    const renderSlot = (() => createElement('div', { 'data-file-path': 'F:\\work\\case\\a.ts' }, 'a.ts')) as unknown as ToolTreeProps['renderSlot']
+    const view = render(<ToolCallTree {...props(block)} revealFile={revealFile} renderSlot={renderSlot} />)
+    const row = view.container.querySelector('[data-file-path]')
+    expect(row).not.toBeNull()
+    fireEvent.contextMenu(row as HTMLElement, { clientX: 20, clientY: 30 })
+    fireEvent.click(view.getByRole('menuitem', { name: '打开 F:\\work\\case\\a.ts 所在文件夹' }))
+    expect(revealFile).toHaveBeenCalledWith('F:\\work\\case\\a.ts')
+    expect(view.queryByRole('menu')).toBeNull()
+  })
+
+  it('leaves the native menu alone where no Host opener is composed in', () => {
+    const block = root('r2', null)
+    const renderSlot = (() => createElement('div', { 'data-file-path': 'F:\\work\\case\\b.ts' }, 'b.ts')) as unknown as ToolTreeProps['renderSlot']
+    const view = render(<ToolCallTree {...props(block)} renderSlot={renderSlot} />)
+    const row = view.container.querySelector('[data-file-path]') as HTMLElement
+    // Nothing consumed the event, so the browser's own menu still opens.
+    expect(fireEvent.contextMenu(row, { clientX: 20, clientY: 30 })).toBe(true)
+    expect(view.queryByRole('menu')).toBeNull()
   })
 })

@@ -290,6 +290,13 @@ async function bench(snapshot = historySnapshot(NODES)) {
   // forwarded-event port.
   ctx.provide('connection', { api: { settings: {} }, isLoopback: false } as never)
   ctx.provide('remote', { $on: () => () => {} } as never)
+  // The view declares the leaf Remote services its folder gesture reaches, so the
+  // harness has to provide them under their own names, the way the real
+  // composition does.
+  ctx.provide('remote.session', { openWorkspacePath: async () => ({ opened: true }) } as never)
+  ctx.provide('remote.workspaceFiles', {
+    stat: async () => ({ ok: false, error: { code: 'not-found' } }),
+  } as never)
   ctx.provide('settingsScope', { bind: () => stubSettingsScope().scope } as never)
   await runtime.mount({ inject: [...localeInject], apply: localeApply })
   const provide = vi.spyOn(ctx.uiSession, 'provide')

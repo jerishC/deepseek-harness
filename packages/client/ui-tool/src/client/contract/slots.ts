@@ -101,3 +101,12 @@ export type ToolTreeProps = PropsRuntime<'conversation.chat.node', 'tool-call'>
   & PropsRenderSlots<'tool.call.toolview'>
   & PropsLocale<'conversation'>
   & InjectFace<ToolHostInfoInjected>
+  & {
+    /**
+     * Hand a row's absolute path to the Host desktop and let it show that file's
+     * folder; absent when the composed deployment supplies no Host opener, in
+     * which case tool rows simply keep their left-click open. Resolves false when
+     * the desktop reported that it opened nothing.
+     */
+    revealFile?: (path: string) => Promise<boolean>
+  }

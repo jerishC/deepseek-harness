@@ -4,7 +4,7 @@ import {
   memo, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { pathAtPointer, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TrajectoryTurnModel } from './layout.ts'
 import type { TrajectoryTranslate } from './locales.ts'
 import type { AssistantMetricDetail, TrajectoryCellKind, TrajectoryCellProps } from './trajectory-record.ts'
@@ -605,7 +605,10 @@ export const TrajectoryTimeline = memo(function TrajectoryTimeline({
             onRangeChange(null)
           }}
           onContextMenu={(event) => {
-            event.preventDefault()
+            // The track suppresses the native menu because it is a drag surface,
+            // but a label on it can still name a file: only swallow the click when
+            // the pointer is not on a path, so the folder gesture stays reachable.
+            if (pathAtPointer(event) === undefined) event.preventDefault()
           }}
         >
           {showsEarlierBoundary && (

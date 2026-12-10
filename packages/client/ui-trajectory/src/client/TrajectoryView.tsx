@@ -6,6 +6,7 @@ import type {
   ToolCallBlock,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import { useFileLocationMenu } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import {
   TrajectoryTable,
@@ -80,6 +81,12 @@ export interface TrajectoryViewInjected {
   loadOlder: () => Promise<boolean>
   loadImage: MessageImageLoader
   setActualDuration: (actualDuration: boolean) => void
+  /**
+   * Show one path from this view in the Host file manager; absent when the
+   * composed deployment supplies no Host opener, in which case right-clicks stay
+   * with the browser.
+   */
+  revealFile?: (path: string) => Promise<boolean>
 }
 
 interface UsageLike {
@@ -128,11 +135,18 @@ function addUsage(
 
 export function TrajectoryView({
   useSession, useTrajectory, useDuration, loadOlder, loadImage, setActualDuration,
-  viewRequest, completeViewRequest, renderSlot, t,
+  viewRequest, completeViewRequest, renderSlot, t, revealFile,
 }: ConvViewProps
   & PropsRenderSlots<'conversation.trajectory.images'>
   & InjectFace<TrajectoryViewInjected>
   & PropsLocale<'trajectory'>) {
+  // One handler covers the whole ledger: a row gains the folder gesture by
+  // showing a path, which is exactly what a trajectory row does.
+  const { onContextMenu, menu } = useFileLocationMenu({
+    reveal: revealFile,
+    label: path => t('row.revealFolder', { name: path }),
+    notice: path => ({ ok: t('row.revealFolderDone', { name: path }), failed: t('row.revealFolderFailed', { name: path }) }),
+  })
   const [collapsedTurns, setCollapsedTurns] = useState<ReadonlySet<number>>(EMPTY_TURN_IDS)
   const renderImages = useCallback<RenderMessageImages>(
     owner => renderSlot('conversation.trajectory.images', { ...owner, loadImage }),
@@ -505,7 +519,8 @@ export function TrajectoryView({
   }, [hasResidentOlderHistory, loadOlder])
 
   return (
-    <div className={css.root} data-conversation-composer-overlay="">
+    <div className={css.root} data-conversation-composer-overlay="" onContextMenu={onContextMenu}>
+      {menu}
       <TrajectoryToolbar
         actualDuration={actualDuration}
         onActualDurationChange={(nextActualDuration) => {

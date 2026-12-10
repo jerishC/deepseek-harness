@@ -66,6 +66,8 @@ describe('tsdown client artifact', () => {
     expect(exports.apply).toBeTypeOf('function')
     expect(exports.inject).toEqual([
       'slots', 'sessions', 'uiSession', 'uiConversation', 'locale',
+      // The folder gesture reaches these leaves, so the plugin waits for them.
+      'remote', 'remote.session', 'remote.workspaceFiles',
     ])
   })
 
@@ -89,6 +91,10 @@ describe('tsdown client artifact', () => {
     const { events, views } = uiConversation
     ctx.provide('connection', { api: { settings: {} }, isLoopback: false } as never)
     ctx.provide('remote', { $on: () => () => {} } as never)
+    // Leaf services the reveal gesture declares; without them the plugin suspends
+    // instead of registering its tab.
+    ctx.provide('remote.session', { openWorkspacePath: async () => ({ opened: true }) } as never)
+    ctx.provide('remote.workspaceFiles', { stat: async () => ({ ok: false }) } as never)
     ctx.provide('settingsScope', { bind: () => stubSettingsScope().scope } as never)
     const locale = await import('@deepseek-ai/dsh-client-locale/client')
     ctx.plugin({ inject: [...locale.inject], apply: locale.apply })

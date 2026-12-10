@@ -97,6 +97,7 @@ function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockInjected> 
     updateQueue: vi.fn(() => Promise.resolve()),
     notify: vi.fn(),
     loadImage: vi.fn(() => Promise.resolve('blob:unused')),
+    restoreDraft: vi.fn(),
     ...injected,
   }
 }
@@ -172,7 +173,7 @@ describe('QueueDock', () => {
     expect(view.getAllByText('等待上传')).toHaveLength(1)
     expect(view.container.querySelector('[data-submission-echo]')).toBeNull()
     expect(view.queryByRole('status')).toBeNull()
-    for (const name of ['编辑排队消息', '删除排队消息', '插话发送']) {
+    for (const name of ['编辑排队消息', '撤回并填回输入框', '插话发送']) {
       expect((view.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false)
     }
     fireEvent.click(view.getByRole('button', { name: '编辑排队消息' }))
@@ -299,7 +300,7 @@ describe('QueueDock', () => {
       <QueueDock {...kitFor(single, { updateQueue })} useSession={source.useSession} />,
     )
 
-    fireEvent.click(view.getByLabelText('删除排队消息'))
+    fireEvent.click(view.getByLabelText('撤回并填回输入框'))
     act(() => {
       source.push(snapshotWith([row('i-remove', 'remove me'), row('i-2', 'second')]))
     })
@@ -351,7 +352,10 @@ describe('QueueDock', () => {
       .toEqual(['第一条排队消息', 'image [image]'])
     expect(container.querySelectorAll('button')).toHaveLength(7)
     expect(container.querySelectorAll('[aria-label="编辑排队消息"]')).toHaveLength(2)
-    expect(container.querySelectorAll('[aria-label="删除排队消息"]')).toHaveLength(2)
+    // The text row recalls, the image row can only be removed: recall cannot
+    // bring its attachment back.
+    expect(container.querySelectorAll('[aria-label="撤回并填回输入框"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[aria-label="删除排队消息"]')).toHaveLength(1)
     expect(container.querySelectorAll('[aria-label="插话发送"]')).toHaveLength(2)
     expect((container.querySelectorAll('[aria-label="编辑排队消息"]')[0] as HTMLButtonElement).disabled).toBe(false)
     expect((container.querySelectorAll('[aria-label="编辑排队消息"]')[1] as HTMLButtonElement).disabled).toBe(true)
@@ -446,7 +450,7 @@ describe('QueueDock', () => {
     const editor = getByLabelText('编辑排队消息') as HTMLInputElement
     expect(getByLabelText('保存排队消息')).toBeTruthy()
     expect(getByLabelText('取消编辑')).toBeTruthy()
-    expect(queryByLabelText('删除排队消息')).toBeNull()
+    expect(queryByLabelText('撤回并填回输入框')).toBeNull()
     fireEvent.change(editor, { target: { value: 'after' } })
     fireEvent.keyDown(editor, { key: 'Enter' })
 
@@ -495,19 +499,50 @@ describe('QueueDock', () => {
     expect(getByLabelText('编辑排队消息')).toBeTruthy()
   })
 
-  it('removes the addressed row', async () => {
+  it('takes the addressed row back into the composer', async () => {
     const snap = snapshotWith([row('i-1', 'one'), row('i-2', 'two')])
     const source = liveSession(snap)
     const updateQueue = vi.fn(() => Promise.resolve())
+    const restoreDraft = vi.fn()
     const { getAllByLabelText, getByRole } = render(
-      <QueueDock {...kitFor(snap, { updateQueue })} useSession={source.useSession} />,
+      <QueueDock {...kitFor(snap, { updateQueue, restoreDraft })} useSession={source.useSession} />,
     )
 
     fireEvent.click(getByRole('button', { name: '2 条排队消息' }))
-    fireEvent.click(getAllByLabelText('删除排队消息')[0]!)
+    fireEvent.click(getAllByLabelText('撤回并填回输入框')[0]!)
     await waitFor(() => {
       expect(updateQueue).toHaveBeenCalledWith(iid('i-1'), { kind: 'remove' })
     })
+    // The words come back only after the Host dropped the row: restoring first
+    // would hand them back while the agent could still receive them.
+    await waitFor(() => { expect(restoreDraft).toHaveBeenCalledWith('one') })
+  })
+
+  it('keeps the words in the queue when the recall is refused', async () => {
+    const snap = snapshotWith([row('i-refused', 'keep me')])
+    const source = liveSession(snap)
+    const updateQueue = vi.fn(() => Promise.reject(new Error('not found')))
+    const restoreDraft = vi.fn()
+    const { getByLabelText, getByText } = render(
+      <QueueDock {...kitFor(snap, { updateQueue, restoreDraft })} useSession={source.useSession} />,
+    )
+
+    fireEvent.click(getByLabelText('撤回并填回输入框'))
+    await waitFor(() => { expect(updateQueue).toHaveBeenCalledOnce() })
+    expect(restoreDraft).not.toHaveBeenCalled()
+    expect(getByText('keep me')).toBeTruthy()
+  })
+
+  it('offers plain removal for a row whose attachments recall would drop', async () => {
+    const snap = snapshotWith([imageRow('i-image', 'durable-image', 'with a file')])
+    const source = liveSession(snap)
+    const restoreDraft = vi.fn()
+    const view = render(
+      <QueueDock {...kitFor(snap, { restoreDraft })} useSession={source.useSession} />,
+    )
+
+    expect(view.queryByLabelText('撤回并填回输入框')).toBeNull()
+    expect(view.getByLabelText('删除排队消息')).toBeTruthy()
   })
 
   it('strictly steers complete row content only while the agent is running', async () => {
@@ -549,7 +584,7 @@ describe('QueueDock', () => {
 
     expect(view.getByText('pending child follow-up')).toBeTruthy()
     expect(view.getByLabelText('编辑排队消息')).toBeTruthy()
-    expect(view.getByLabelText('删除排队消息')).toBeTruthy()
+    expect(view.getByLabelText('撤回并填回输入框')).toBeTruthy()
     expect(view.getByLabelText('插话发送')).toBeTruthy()
   })
 
@@ -572,6 +607,7 @@ describe('QueueDock', () => {
 
     expect(view.getByText('pending child follow-up')).toBeTruthy()
     expect(view.queryByLabelText('编辑排队消息')).toBeNull()
+    expect(view.queryByLabelText('撤回并填回输入框')).toBeNull()
     expect(view.queryByLabelText('删除排队消息')).toBeNull()
     expect(view.queryByLabelText('插话发送')).toBeNull()
   })
@@ -604,9 +640,9 @@ describe('QueueDock', () => {
       <QueueDock {...kitFor(snap, { updateQueue, notify })} useSession={source.useSession} />,
     )
 
-    fireEvent.click(getByLabelText('删除排队消息'))
+    fireEvent.click(getByLabelText('撤回并填回输入框'))
     await waitFor(() => {
-      expect(notify).toHaveBeenCalledWith('error', '删除失败：这条消息可能已经开始发送。')
+      expect(notify).toHaveBeenCalledWith('error', '撤回失败：这条消息可能已经开始发送。')
     })
     expect(getByText('pending')).toBeTruthy()
   })

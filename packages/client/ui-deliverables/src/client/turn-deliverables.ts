@@ -238,6 +238,8 @@ export { basename } from '../presented.ts'
  * @param paths - The turn's produced paths (tool order, already deduped).
  * @param openFile - The chat view's file opener.
  * @param label - Localizes the accessible open-label for a resolved path.
+ * @param locate - Optional location gesture and its label for a resolved path;
+ * absent when this deployment has no host file manager to reach.
  * @returns The resolver MarkdownText consumes; the full path rides `title`,
  * the same disambiguator the row's chips carry.
  */
@@ -245,12 +247,19 @@ export function producedFileMentions(
   paths: readonly string[],
   openFile: (path: string) => void,
   label: (path: string) => string,
+  locate?: (path: string) => { reveal: () => void; label: string },
 ): MarkdownFileMentions {
   return {
     resolve(value) {
       const path = paths.includes(value) ? value : onlyPathWithBasename(paths, value)
       if (path === undefined) return undefined
-      return { open: () => { openFile(path) }, label: label(path), title: path }
+      const location = locate?.(path)
+      return {
+        open: () => { openFile(path) },
+        label: label(path),
+        title: path,
+        ...(location === undefined ? {} : { reveal: location.reveal, revealLabel: location.label }),
+      }
     },
   }
 }

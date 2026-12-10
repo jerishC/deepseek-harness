@@ -24,6 +24,7 @@ import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
 import { CodeBlock } from './CodeBlock.tsx'
 import { renderTexToReact } from './katex.tsx'
+import { FileLocationMenu } from '../FileLocationMenu.tsx'
 import { LinkIcon, classifyLinkPath } from '../LinkIcon.tsx'
 import type { PositionedBlock } from './incremental.ts'
 import css from './MarkdownText.module.css'
@@ -166,7 +167,55 @@ export interface MarkdownFileMentions {
    * @returns The opener with its accessible label and full-path title, or
    * undefined when the token names no known file — it then stays inert code.
    */
-  resolve(value: string): { open: () => void; label: string; title: string } | undefined
+  resolve(value: string): {
+    open: () => void
+    label: string
+    title: string
+    /**
+     * Location gesture for this token: show the file in the host file manager.
+     * Absent where the owner has no such vocabulary, or no host desktop to
+     * reach — the row then draws no location item and still opens on click.
+     */
+    reveal?: () => void
+    /** Accessible label and menu text for `reveal`. */
+    revealLabel?: string
+  } | undefined
+}
+
+/** One resolved mention: the opener, its labels, and the optional location gesture. */
+type ResolvedFileMention = NonNullable<ReturnType<MarkdownFileMentions['resolve']>>
+
+/**
+ * One inline-code file mention.
+ *
+ * Left click opens the file where the owner opens files. Right click offers the
+ * same file's location in the host file manager, because a reader who wants the
+ * folder around a file has no other way to ask for it: the chip's title says
+ * where the file is, but naming a path is not a way to reach it.
+ */
+function FileMentionButton({ mention, children }: {
+  mention: ResolvedFileMention
+  children: ReactNode
+}): ReactNode {
+  return (
+    <FileLocationMenu
+      reveal={mention.reveal}
+      revealLabel={mention.revealLabel ?? ''}
+    >
+      {trigger => (
+        <button
+          type="button"
+          className={css.fileMention}
+          title={mention.title}
+          aria-label={mention.label}
+          onClick={mention.open}
+          onContextMenu={trigger.onContextMenu}
+        >
+          {children}
+        </button>
+      )}
+    </FileLocationMenu>
+  )
 }
 
 /**
@@ -306,16 +355,10 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
       if (mention !== undefined) {
         return (
           <code key={key}>
-            <button
-              type="button"
-              className={css.fileMention}
-              title={mention.title}
-              aria-label={mention.label}
-              onClick={mention.open}
-            >
+            <FileMentionButton mention={mention}>
               <LinkIcon kind={classifyLinkPath(value)} className={css.linkIcon} />
               {value}
-            </button>
+            </FileMentionButton>
           </code>
         )
       }

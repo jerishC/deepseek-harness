@@ -16,7 +16,7 @@ interface DeliverablesMatch { produced: readonly string[]; presented: readonly P
 
 const COLLAPSED_PRESENTED_COUNT = 4
 
-/** Native-open callbacks and shared gesture status supplied by the plugin. */
+/** Native-open callbacks, the folder gesture, and shared gesture status supplied by the plugin. */
 export interface DeliverablesInjected {
   hooks: {
     presentedOpen: ObservableSnapshot<ReturnType<PresentedOpenController['state']['getSnapshot']>>
@@ -24,6 +24,8 @@ export interface DeliverablesInjected {
   }
   reloadPresentedHost: PresentedOpenController['loadHost']
   openPresented: PresentedOpenController['open']
+  /** The file-manager gesture for a produced path, absent with no desktop. */
+  locateFile?: ((path: string) => { reveal: () => void; label: string }) | undefined
 }
 
 /**
@@ -42,7 +44,7 @@ export function selectDeliverables(owner: TurnTailOwnerProps): DeliverablesMatch
  * @param props - matched files, workspace opener, and localized copy.
  * @returns the closing turn's file rows.
  */
-export function Deliverables({ matched, openFile, t, sessionId, useSessions, openPresented, usePresentedOpen, usePresentedHost, reloadPresentedHost }: Pick<TurnTailOwnerProps, 'openFile'> & {
+export function Deliverables({ matched, openFile, t, sessionId, useSessions, openPresented, usePresentedOpen, usePresentedHost, reloadPresentedHost, locateFile }: Pick<TurnTailOwnerProps, 'openFile'> & {
   matched: DeliverablesMatch
 } & PropsLocale<typeof NS> & Pick<SessionStandardProps, 'sessionId'> & Pick<GlobalStandardProps, 'useSessions'> & InjectFace<DeliverablesInjected>) {
   const [expanded, setExpanded] = useState(false)
@@ -57,7 +59,7 @@ export function Deliverables({ matched, openFile, t, sessionId, useSessions, ope
     if (matched.presented.length > 0 && host === null) void reloadPresentedHost()
   }, [matched.presented.length, host, reloadPresentedHost])
   return <>
-    {matched.produced.length > 0 && <ProducedFiles matched={matched.produced} openFile={openFile} t={t} />}
+    {matched.produced.length > 0 && <ProducedFiles matched={matched.produced} openFile={openFile} locate={locateFile} t={t} />}
     {matched.presented.length > 0 && <div className={css.root}>
       {host === 'error' && <div className={css.hostStatus}>
         <span>{t('presented.hostError')}</span>

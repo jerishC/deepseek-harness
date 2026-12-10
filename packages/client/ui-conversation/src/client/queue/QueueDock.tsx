@@ -6,7 +6,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   IconCheckOutline16, IconChevronDownOutline14, IconChevronUpOutline14, IconCloseOutline16,
   FileTypeIcon, fileSizeText, IconEditOutline16, IconQueueOutline14, IconSendOutline14,
-  IconTrashOutline16, projectUserText, Tooltip,
+  IconTrashOutline16, IconUndoOutline16, projectUserText, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { QueueAction, QueueItemId, QueueRow } from '../contract/queue.ts'
 import { NS } from '../locales.ts'
@@ -18,6 +18,8 @@ export interface QueueDockInjected {
   notify: (level: 'info' | 'error', text: string) => void
   /** Resolve one durable queued image into a session-scoped browser URL. */
   loadImage: (attachment: ImageAttachmentRef) => Promise<string>
+  /** Put a recalled message's text back into the composer, ahead of any draft. */
+  restoreDraft: (text: string) => void
 }
 
 /**
@@ -87,7 +89,7 @@ export type QueueDockProps = PropsRuntime<'conversation.input.dock'> & QueueDock
  * collapsible count header; an empty queue renders nothing. Local submissions
  * show sending status and disabled actions until their Host queue rows arrive.
  */
-export function QueueDock({ useSession, updateQueue, notify, loadImage, t }: QueueDockProps) {
+export function QueueDock({ useSession, updateQueue, notify, loadImage, restoreDraft, t }: QueueDockProps) {
   const inbox = useSession(s => s.queue)
   const queue = useMemo(() => inbox.filter(row => row.placement === 'queued'), [inbox])
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
@@ -142,6 +144,18 @@ export function QueueDock({ useSession, updateQueue, notify, loadImage, t }: Que
     )) setEditing(null)
   }
 
+  /**
+   * Take a still-queued message back into the composer.
+   *
+   * The row leaves the queue first: restoring the text before the Host drops the
+   * row would hand the reader their words back while the agent may still receive
+   * them. A recall the Host refuses changes nothing, so the words stay put.
+   */
+  const recall = async (itemId: QueueItemId, text: string): Promise<void> => {
+    if (!await applyAction(itemId, { kind: 'remove' }, t('queue.recallFailed'))) return
+    restoreDraft(text)
+  }
+
   return (
     <div className={css.dock} data-queue-dock="">
       <div className={css.panel}>
@@ -167,6 +181,13 @@ export function QueueDock({ useSession, updateQueue, notify, loadImage, t }: Que
         <ul id={listId} className={css.list} hidden={!listVisible}>
           {listVisible && queue.map((row) => {
             const attachments = queueAttachments(row.content)
+            // Recall gives the reader their words back, so it covers exactly the
+            // rows that hold words and nothing else: an attachment-only row has
+            // nothing to restore, and returning the text of a row that also
+            // carries files would drop those files without a word.
+            const recallText = attachments.length === 0 && row.text !== null && row.text.trim() !== ''
+              ? row.text
+              : null
             return (
               <li key={row.id} className={css.row}>
                 {/* Single-item strip has no count header, so the row itself carries the queue glyph. */}
@@ -262,13 +283,17 @@ export function QueueDock({ useSession, updateQueue, notify, loadImage, t }: Que
                             <IconEditOutline16 size={14} />
                           </button>
                         </Tooltip>
-                        <Tooltip label={t('queue.remove')} side="bottom" delayMs={500}>
+                        <Tooltip label={t(recallText === null ? 'queue.remove' : 'queue.recall')} side="bottom" delayMs={500}>
                           <button
                             type="button"
                             className={css.action}
-                            aria-label={t('queue.remove')}
+                            aria-label={t(recallText === null ? 'queue.remove' : 'queue.recall')}
                             disabled={busy !== null}
                             onClick={() => {
+                              if (recallText !== null) {
+                                void recall(row.id, recallText)
+                                return
+                              }
                               void applyAction(
                                 row.id,
                                 { kind: 'remove' },
@@ -276,7 +301,7 @@ export function QueueDock({ useSession, updateQueue, notify, loadImage, t }: Que
                               )
                             }}
                           >
-                            <IconTrashOutline16 size={14} />
+                            {recallText === null ? <IconTrashOutline16 size={14} /> : <IconUndoOutline16 size={14} />}
                           </button>
                         </Tooltip>
                         <Tooltip label={t('queue.steer')} side="bottom" delayMs={500} disabled={!running}>
@@ -386,6 +411,13 @@ export const queueDockEntry = {
           updateQueue: (itemId, action) => conversation.updateQueue(itemId, action),
           notify: (level, text) => { conversation.input.for(actx).notify(level, text) },
           loadImage: attachment => ctx.uiConversation.imageUrl(sessionId, attachment),
+          // A recalled message keeps whatever the reader was already writing:
+          // the returned text goes first, the existing draft follows it.
+          restoreDraft: (text) => {
+            const input = conversation.input.for(actx)
+            const draft = input.state.getSnapshot().draft
+            input.setDraft(draft.trim() === '' ? text : `${text}\n${draft}`)
+          },
         }
       },
     }, QueueDock))

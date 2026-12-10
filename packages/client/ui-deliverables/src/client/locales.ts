@@ -43,6 +43,10 @@ export const zh = {
   'produced.moreOne': '+ 1 个文件',
   'produced.more': '+ {count} 个文件',
   'produced.open': '打开 {name}',
+  'produced.reveal': '在文件夹中显示 {name}',
+  'produced.openLocation': '打开 {name} 所在文件夹',
+  'produced.revealDone': '已在文件资源管理器中打开 {name}',
+  'produced.revealFailed': '未能打开 {name} 所在文件夹',
 }
 
 /** English dictionary (same key set). */
@@ -85,6 +89,10 @@ export const en: Record<DeliverablesKey, string> = {
   'produced.moreOne': '+ 1 file',
   'produced.more': '+ {count} files',
   'produced.open': 'Open {name}',
+  'produced.reveal': 'Show {name} in the file manager',
+  'produced.openLocation': 'Open the folder containing {name}',
+  'produced.revealDone': 'Opened {name} in the file manager',
+  'produced.revealFailed': 'Could not open the folder containing {name}',
 }
 
 /** Union of this namespace's dictionary keys. */

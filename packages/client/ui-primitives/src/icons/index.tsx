@@ -488,6 +488,16 @@ export const IconTrashOutline16 = ({ size = 16, className }: IconProps) => (
   </svg>
 )
 
+/** ic_ds_undo_outline_16 — a message taken back into the composer. */
+export const IconUndoOutline16 = ({ size = 16, className }: IconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M4.31877 2.24646L0.84668 5.71855L4.31877 9.19064L5.29046 8.21895L3.59015 6.51864H9.09355C11.0599 6.51864 12.6528 8.11157 12.6528 10.0779C12.6528 12.0443 11.0599 13.6372 9.09355 13.6372H4.44099V15.0087H9.09355C11.817 15.0087 14.0245 12.8012 14.0245 10.0779C14.0245 7.35462 11.817 5.14712 9.09355 5.14712H3.59015L5.29046 3.4468L4.31877 2.24646Z"
+      fill="currentColor"
+    />
+  </svg>
+)
+
 /** ic_ds_warning_outline_16 */
 export const IconWarningOutline16 = ({ size = 14, className }: IconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">

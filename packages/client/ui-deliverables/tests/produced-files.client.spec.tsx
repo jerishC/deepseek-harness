@@ -477,6 +477,34 @@ describe('ProducedFiles row', () => {
     if (!(row instanceof HTMLElement)) throw new Error('produced row missing')
     expect(within(row).getByText('+ 1 file')).toBeTruthy()
   })
+
+  it('reaches the file manager from a chip right-click without opening the file', () => {
+    const openFile = vi.fn<(path: string) => void>()
+    const reveal = vi.fn()
+    const locate = vi.fn((path: string) => ({ reveal, label: `打开 ${path} 所在文件夹` }))
+    const view = render(
+      <ProducedFiles matched={['src/app.ts']} openFile={openFile} locate={locate} t={t} />,
+    )
+    const chip = view.getByRole('button', { name: '打开 src/app.ts' })
+    fireEvent.contextMenu(chip, { clientX: 40, clientY: 60 })
+    // The chip still opens on a left click; the folder action must not replace it.
+    expect(openFile).not.toHaveBeenCalled()
+    expect(locate).toHaveBeenCalledWith('src/app.ts')
+    fireEvent.click(view.getByRole('menuitem', { name: '打开 src/app.ts 所在文件夹' }))
+    expect(reveal).toHaveBeenCalledTimes(1)
+    expect(openFile).not.toHaveBeenCalled()
+    // The chosen row closes the list rather than leaving it anchored.
+    expect(view.queryByRole('menuitem')).toBeNull()
+  })
+
+  it('leaves the chip open-only where the deployment offers no file manager', () => {
+    const view = render(<ProducedFiles matched={['src/app.ts']} openFile={() => {}} t={t} />)
+    const chip = view.getByRole('button', { name: '打开 src/app.ts' })
+    fireEvent.contextMenu(chip, { clientX: 40, clientY: 60 })
+    // No gesture means no menu at all: an empty card would be worse than the
+    // browser's own menu.
+    expect(view.queryByRole('menu')).toBeNull()
+  })
 })
 
 describe('producedFileMentions resolver', () => {
@@ -504,6 +532,30 @@ describe('producedFileMentions resolver', () => {
     expect(resolver.resolve('notes.md')).toBeUndefined()
     expect(basename('a\\b\\c.txt')).toBe('c.txt')
   })
+
+  it('carries the location gesture and its label when the caller supplies one', () => {
+    const revealed: string[] = []
+    const resolver = producedFileMentions(
+      ['out/index.html'],
+      () => {},
+      label,
+      path => ({ reveal: () => { revealed.push(path) }, label: `显示 ${path}` }),
+    )
+    const mention = resolver.resolve('index.html')
+    expect(mention?.revealLabel).toBe('显示 out/index.html')
+    mention?.reveal?.()
+    // The reveal addresses the resolved path, never the authored token.
+    expect(revealed).toEqual(['out/index.html'])
+  })
+
+  it('omits the location gesture where the deployment has no file manager', () => {
+    const resolver = producedFileMentions(['out/index.html'], () => {}, label)
+    const mention = resolver.resolve('out/index.html')
+    // The chip still opens; it simply has no folder to offer.
+    expect(mention).toBeDefined()
+    expect(mention?.reveal).toBeUndefined()
+    expect(mention?.revealLabel).toBeUndefined()
+  })
 })
 
 
@@ -520,13 +572,23 @@ describe('plugin registration', () => {
     // ui-theme's Appearance row binds a durable scope through these two.
     const session = {
       canOpenWorkspacePath: () => Promise.resolve({ ok: true as const, value: true }),
+      openWorkspacePath: vi.fn(async () => ({ ok: true as const, value: { opened: true } })),
+    }
+    // The reveal resolves the workspace-relative token to a Host absolute path.
+    const workspaceFiles = {
+      stat: vi.fn(async (_sessionId: unknown, path: string) => ({
+        ok: true as const,
+        value: { absolutePath: `/host/workspace/${path}` },
+      })),
     }
     ctx.provide('remote', {
       $on: () => () => {},
       $host: { home: undefined, isLoopback: false },
       session,
+      workspaceFiles,
     } as never)
     ctx.provide('remote.session', session as never)
+    ctx.provide('remote.workspaceFiles', workspaceFiles as never)
     ctx.provide('settingsScope', { bind: () => stubSettingsScope().scope } as never)
     await ctx.plugin({ inject: localeInject, apply: applyLocale }).await()
 
@@ -549,6 +611,21 @@ describe('plugin registration', () => {
     const mentions = service?.forClosing(owner, SessionId('viewed-session'))
     mentions?.resolve('report.html')?.open()
     expect(opened).toEqual(['site/report.html'])
+    // The desktop metadata is asked for by the delivery card, so a produced-only
+    // turn never loads it. The folder gesture must still be offered: "not asked"
+    // is not "no desktop", and gating on it left every such mention with no
+    // right-click action at all.
+    const beforeLoad = entry!.inject!(SessionId('viewed-session') as never) as unknown as DeliverablesInjected
+    expect(beforeLoad.hooks.presentedHost.getSnapshot()).toBeNull()
+    const located = mentions?.resolve('report.html')
+    expect(located?.reveal).toBeDefined()
+    located?.reveal?.()
+    await vi.waitFor(() => { expect(session.openWorkspacePath).toHaveBeenCalled() })
+    expect(workspaceFiles.stat).toHaveBeenCalledWith('viewed-session', 'site/report.html', expect.any(AbortSignal))
+    expect(session.openWorkspacePath).toHaveBeenCalledWith(
+      { path: '/host/workspace/site/report.html', action: 'reveal' },
+      expect.any(AbortSignal),
+    )
     const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetcher)
     const delivered = tailOwner({ produced: [], presented: [{ path: 'report.docx', seq: 2, index: 0 }] }, 3)
@@ -562,6 +639,43 @@ describe('plugin registration', () => {
     expect(face.hooks.presentedHost.getSnapshot()).toBeNull()
     await face.openPresented(SessionId('child-session'), 2, 0)
     expect(face.hooks.presentedOpen.getSnapshot()['/api/present.open?sessionId=child-session&seq=2&index=0']).toBe('opened')
+    // A named-manager-less desktop is not a refusal to reveal: the delivery card
+    // opens the containing folder there, so prose mentions must offer it too.
+    // Reading a null fileManager as "no desktop" left cards working and every
+    // mention silently without a folder action — caught only in a real browser.
+    fetcher.mockResolvedValueOnce(Response.json({ name: 'desktop', available: true, fileManager: null }))
+    await face.reloadPresentedHost()
+    const unnamedManager = service?.forClosing(
+      tailOwner(produced([5, 'site/index.html']), 5),
+      SessionId('viewed-session'),
+    )?.resolve('index.html')
+    expect(unnamedManager?.reveal).toBeDefined()
+    // A Host that reports no desktop at all still withholds it.
+    fetcher.mockResolvedValueOnce(Response.json({ name: 'server', available: false, fileManager: null }))
+    await face.reloadPresentedHost()
+    const headless = service?.forClosing(
+      tailOwner(produced([6, 'site/index.html']), 6),
+      SessionId('viewed-session'),
+    )?.resolve('index.html')
+    expect(headless?.reveal).toBeUndefined()
+    // A recorded absolute path already names what the Host opens, so the reveal
+    // must not ask the workspace to resolve it first: that lookup is only the
+    // relative-to-absolute step, and its refusal used to end the gesture in
+    // silence while the menu item looked perfectly actionable.
+    fetcher.mockResolvedValueOnce(Response.json({ name: 'desktop', available: true, fileManager: 'explorer' }))
+    await face.reloadPresentedHost()
+    const absoluteOwner = tailOwner(produced([7, 'F:\\temp_review\\xhs-case\\xhs-verify.mjs']), 7)
+    const absolute = service?.forClosing(absoluteOwner, SessionId('viewed-session'))?.resolve('xhs-verify.mjs')
+    expect(absolute?.reveal).toBeDefined()
+    workspaceFiles.stat.mockClear()
+    session.openWorkspacePath.mockClear()
+    absolute?.reveal?.()
+    await vi.waitFor(() => { expect(session.openWorkspacePath).toHaveBeenCalled() })
+    expect(workspaceFiles.stat).not.toHaveBeenCalled()
+    expect(session.openWorkspacePath).toHaveBeenCalledWith(
+      { path: 'F:\\temp_review\\xhs-case\\xhs-verify.mjs', action: 'reveal' },
+      expect.any(AbortSignal),
+    )
     // A turn that produced nothing yields no vocabulary at all.
     expect(service?.forClosing(tailOwner(undefined, 2), SessionId('viewed-session'))).toBeUndefined()
 
@@ -723,4 +837,59 @@ it('loads desktop information only when delivery cards appear', () => {
   expect(props.reloadPresentedHost).not.toHaveBeenCalled()
   view.rerender(<Deliverables {...shared} matched={{ produced: [], presented: [{ path: 'report.txt', seq: 2, index: 0 }] }} />)
   expect(props.reloadPresentedHost).toHaveBeenCalledOnce()
+})
+
+/**
+ * Every surface in this package that names a file must offer the same
+ * file-manager gesture from a right click.
+ *
+ * The plugin passes the gesture down through `locateFile`, so a surface can
+ * render perfectly and still carry no folder action when that wiring is dropped.
+ * This walks the composed `Deliverables` rather than one chip component, because
+ * the unit tests each use their own stub and cannot see the wiring between them.
+ */
+describe('file-manager gesture coverage', () => {
+  const reveal = vi.fn()
+  const locateFile = (path: string) => ({ reveal, label: `Show ${path} in the file manager` })
+
+  function composed({ locate = true, host }: { locate?: boolean; host?: { name: string; available: boolean; fileManager: 'finder' | 'directory' | null } } = {}) {
+    const controller = new PresentedOpenController()
+    const props = openProps(controller)
+    if (host !== undefined) controller.host.set(host)
+    const view = render(
+      <Deliverables
+        {...props}
+        locateFile={locate ? locateFile : undefined}
+        matched={{ produced: ['src/app.ts'], presented: [{ path: 'out/report.pdf', seq: 2, index: 0 }] }}
+        openFile={() => {}}
+        sessionId={SessionId('session')}
+        t={makeTranslate(en)}
+      />,
+    )
+    return { view, props }
+  }
+
+  it('offers the gesture from a produced chip', () => {
+    const { view } = composed()
+    fireEvent.contextMenu(view.getByRole('button', { name: 'Open src/app.ts' }), { clientX: 10, clientY: 20 })
+    fireEvent.click(view.getByRole('menuitem', { name: 'Show src/app.ts in the file manager' }))
+    expect(reveal).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers the gesture from a delivered-file card', () => {
+    reveal.mockClear()
+    const { view, props } = composed()
+    fireEvent.contextMenu(view.container.querySelector('[data-presented-file]')!)
+    // The card owns a delivery's Host route, so it reveals through that action
+    // rather than the mention gesture; both reach the same file in the end.
+    fireEvent.click(view.getByRole('menuitem', { name: /Show in Finder/ }))
+    expect(props.openPresented).toHaveBeenCalledWith('session', 2, 0, 'reveal')
+    expect(view.queryByRole('menu')).toBeNull()
+  })
+
+  it('renders no folder action at all when the plugin supplies none', () => {
+    const { view } = composed({ locate: false })
+    fireEvent.contextMenu(view.getByRole('button', { name: 'Open src/app.ts' }), { clientX: 10, clientY: 20 })
+    expect(view.queryByRole('menuitem')).toBeNull()
+  })
 })

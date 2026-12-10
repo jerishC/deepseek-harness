@@ -1,0 +1,288 @@
+/* The pane body is a block scroller with a definite height: the count row stays
+   put and the list scrolls under it. */
+.root {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.5;
+}
+
+/* One 38px row flush under the pane's strip, on the same rule as the file tree's
+   header, so the two pane types read as one. */
+.header {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.count {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+/* The list takes the left of the body and the selected file's contents the
+   right: the two halves scroll independently, so a long preview never pushes
+   the list away and a long list never buries the file being read. */
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.level {
+  flex: 0 0 auto;
+  width: 42%;
+  min-width: 160px;
+  max-width: 360px;
+  margin: 0;
+  padding: 8px 0 8px 8px;
+  overflow: auto;
+  list-style: none;
+  border-right: 0.5px solid var(--dsw-alias-border-l3);
+  scrollbar-gutter: stable;
+}
+
+.item {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  /* Rows abut, so the hover fill is the whole row. */
+  padding: 5px 8px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.rowSelected,
+.rowSelected:hover {
+  background: var(--dsw-alias-interactive-bg-selected, var(--dsw-alias-interactive-bg-hover));
+}
+
+/* The type's coloured sheet; its colour is its own. */
+.fileIcon {
+  flex: 0 0 auto;
+}
+
+/* The name and the directories share one ellipsized line: the tail (the
+   basename) is what must survive, so the box clips the path's end, never its
+   start, when both cannot fit. */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: ltr;
+}
+
+.directory {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.basename {
+  color: var(--dsw-alias-label-primary);
+}
+
+/* A declared delivery: a quiet dot after the name, the row's one decoration. */
+.delivered {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+  background: var(--dsw-alias-label-accent, var(--dsw-alias-label-secondary));
+  border-radius: 50%;
+}
+
+/* The preview column keeps its own scroll and its own header line. */
+.preview {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin-right: 2px;
+}
+
+.previewHeader {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 8px 4px 12px;
+}
+
+.previewPath {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.previewTools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  margin-left: auto;
+  opacity: 0;
+}
+
+.preview:hover .previewTools,
+.preview:focus-within .previewTools {
+  opacity: 1;
+}
+
+.tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1;
+  background: transparent;
+  border: none;
+  border-radius: 22px;
+  cursor: pointer;
+}
+
+.tool:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.previewBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 8px 8px 12px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+/* Plain text in the content font's monospace sibling: this window shows the
+   file's own bytes, not a syntax-highlighted rendering, so a diff can never
+   hide what actually changed. */
+.code {
+  margin: 0;
+  font-family: var(--dsw-alias-font-family-mono, ui-monospace, 'SFMono-Regular', Consolas, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.codeLine {
+  display: flex;
+  gap: 10px;
+}
+
+.lineNo {
+  flex: 0 0 auto;
+  min-width: 2.5em;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: right;
+  user-select: none;
+}
+
+.lineText {
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.placeholder {
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.note {
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+/* The two whole-pane states: nothing changed yet, and no workspace to read. */
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: center;
+}
+
+.statusLine {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.6;
+}
+
+.emptyIcon {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The chip title's glyph, centred on the chip's text by the title row. */
+.titleIcon {
+  flex: none;
+}
+
+/* The conversation header's entry: a quiet icon button with the file count
+   beside it, sized to the header controls it sits among. */
+.entry {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: 28px;
+  cursor: pointer;
+}
+
+.entry:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.entryCount {
+  font-variant-numeric: tabular-nums;
+}

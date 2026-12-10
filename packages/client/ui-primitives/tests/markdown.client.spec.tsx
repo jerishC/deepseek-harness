@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { JsonBlock, MarkdownText } from './markdown-test-components.tsx'
 import { cjkFriendlyStrong } from '../src/markdown/cjkFriendlyStrong.ts'
@@ -181,6 +181,40 @@ describe('MarkdownText', () => {
       <MarkdownText text={'`index.html`\n\nmore\n\n'} streaming fileMentions={fileMentions} />,
     )
     expect(streamed.container.querySelector('button')).toBeNull()
+  })
+
+  it('offers the file manager from a mention right-click, without opening the file', () => {
+    const opened: string[] = []
+    const revealed: string[] = []
+    const fileMentions = {
+      resolve: (value: string) => value === 'out/index.html'
+        ? {
+          open: () => { opened.push(value) },
+          label: 'Open out/index.html',
+          title: 'out/index.html',
+          reveal: () => { revealed.push(value) },
+          revealLabel: 'Show out/index.html in the file manager',
+        }
+        : undefined,
+    }
+    const { container } = render(<MarkdownText text={'`out/index.html`'} fileMentions={fileMentions} />)
+    const mention = screen.getByRole('button', { name: 'Open out/index.html' })
+
+    fireEvent.contextMenu(mention, { clientX: 40, clientY: 60 })
+    const item = screen.getByRole('menuitem', { name: 'Show out/index.html in the file manager' })
+    fireEvent.click(item)
+
+    expect(revealed).toEqual(['out/index.html'])
+    // The reveal is its own gesture: it must not also open the file.
+    expect(opened).toEqual([])
+    expect(screen.queryByRole('menuitem')).toBeNull()
+
+    // A resolver with no desktop vocabulary keeps the chip inert on right-click.
+    const offline = { resolve: () => ({ open: () => {}, label: 'Open a.ts', title: 'a.ts' }) }
+    const plain = render(<MarkdownText text={'`a.ts`'} fileMentions={offline} />)
+    fireEvent.contextMenu(within(plain.container).getByRole('button', { name: 'Open a.ts' }))
+    expect(screen.queryByRole('menuitem')).toBeNull()
+    expect(container.querySelector('code button')).not.toBeNull()
   })
 
   it('exposes the CJK strong syntax as a micromark extension needing CommonMark attention markers', () => {

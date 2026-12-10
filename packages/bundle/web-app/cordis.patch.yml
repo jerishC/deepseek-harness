@@ -233,6 +233,17 @@
     - id: ui-sidebar-files
       name: '@deepseek-ai/dsh-client-ui-sidebar-files'
 
+    # The right Sidebar's conversation-changes tab type: every file this
+    # conversation created or modified, folded from ui-deliverables' Turn data,
+    # with an inline text preview and the desktop open gestures.
+    - id: ui-sidebar-changes
+      name: '@deepseek-ai/dsh-client-ui-sidebar-changes'
+
+    # The sidebar panel listing archived conversations: searchable rows, each
+    # with a context menu that restores the conversation to its workspace.
+    - id: ui-sidebar-archived
+      name: '@deepseek-ai/dsh-client-ui-sidebar-archived'
+
     - id: ui-settings
       name: '@deepseek-ai/dsh-client-ui-settings'
 

@@ -48,7 +48,16 @@ export function PresentedFileCard({ file, cwd, phase, host, onPreview, onAction,
     : t(reveal === 'directory' && phase === 'revealed' ? 'presented.directoryOpened'
       : reveal === 'directory' && phase === 'revealing' ? 'presented.directoryOpening'
         : reveal === 'directory' && phase === 'revealError' ? 'presented.directoryError' : `presented.${phase}`)
-  return <div className={css.file} data-presented-file>
+  return <div className={css.file} data-presented-file
+    // Right click opens this card's own action menu: the folder gesture a
+    // reader wants from a delivered file is already here, and pointing at the
+    // card is a shorter path to it than finding the chevron.
+    onContextMenu={(event) => {
+      if (menuDisabled) return
+      event.preventDefault()
+      setMenuOpen(true)
+    }}
+  >
     <button type="button" className={css.cardPreview} title={resolveWorkspacePath(cwd, file.path)}
       aria-label={t('presented.previewCard', { name: file.path })} onClick={onPreview} />
     <span className={css.fileIcon}><FileTypeIcon path={file.path} /></span>

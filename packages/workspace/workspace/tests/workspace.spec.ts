@@ -972,4 +972,39 @@ describe('registry-global session archive', () => {
     const upgraded = await harness({ pool: legacy })
     expect(upgraded.registry.archivedSessionIds).toEqual([])
   })
+
+  it('restores durably, idempotently, and without needing the session to still exist', async () => {
+    const dir = await makeDir('unarchive-home')
+    const pool = new MemoryMediaPool()
+    const result = await harness({ pool, sessions: [header('a', dir, 100), header('b', dir, 200)] })
+    const workspace = result.registry.list()[0]!
+    await result.registry.archiveSession(SessionId('a'))
+    await result.registry.archiveSession(SessionId('b'))
+
+    await result.registry.unarchiveSession(SessionId('a'))
+    expect(result.registry.archivedSessionIds).toEqual(['b'])
+    expect(storedState(result.pool).archivedSessionIds).toEqual(['b'])
+    // Restoring is the inverse display write: the accounting slots never move.
+    expect([...workspace.sessionIds].sort()).toEqual(['a', 'b'])
+    const changesAfterFirst = result.changes.filter(change => change.table === '').length
+
+    // Restoring an id that is not archived is a no-op that writes nothing.
+    await result.registry.unarchiveSession(SessionId('a'))
+    expect(result.registry.archivedSessionIds).toEqual(['b'])
+    expect(result.changes.filter(change => change.table === '').length).toBe(changesAfterFirst)
+
+    // A session whose log has vanished must still leave the set, otherwise the
+    // archive could hold an entry no interface could ever clear.
+    await result.registry.unarchiveSession(SessionId('never-seen'))
+    expect(result.registry.archivedSessionIds).toEqual(['b'])
+    expect(result.changes.filter(change => change.table === '').length).toBe(changesAfterFirst)
+
+    // The restore survives a restart.
+    await result.fiber.dispose()
+    const second = await harness({ pool, sessions: [header('a', dir, 100), header('b', dir, 200)] })
+    expect(second.registry.archivedSessionIds).toEqual(['b'])
+    await second.registry.unarchiveSession(SessionId('b'))
+    expect(second.registry.archivedSessionIds).toEqual([])
+    await second.fiber.dispose()
+  })
 })

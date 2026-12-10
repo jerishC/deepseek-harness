@@ -1,5 +1,6 @@
 /** Root/subcall Tool composition with one keyed atomic dispatch path. */
 import { memo, useMemo, type ReactNode } from 'react'
+import { useFileLocationMenu } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ToolCallOwnerProps, ToolTreeProps } from '../contract/slots.ts'
 import { GenericToolCard } from './toolviews/GenericToolCard.tsx'
@@ -92,20 +93,31 @@ const ToolCallBranch = memo(function ToolCallBranch({
  * @returns the Tool call tree.
  */
 export function ToolCallTree({
-  renderSlot, node, cwd, openFile, inspectCall, loadImage, useHostInfo, t,
+  renderSlot, node, cwd, openFile, inspectCall, loadImage, useHostInfo, t, revealFile,
 }: ToolTreeProps) {
   const home = useHostInfo(info => info.home)
   const block = node.data.root
+  // A row that names a file can hand the reader that file's folder. One handler
+  // on the tree covers every row, and it resolves the path from the pointer, so a
+  // toolview gains the gesture by showing a path rather than by opting in.
+  const { onContextMenu, menu } = useFileLocationMenu({
+    reveal: revealFile,
+    label: path => t('tool.revealFolder', { name: path }),
+    notice: path => ({ ok: t('tool.revealFolderDone', { name: path }), failed: t('tool.revealFolderFailed', { name: path }) }),
+  })
   return (
-    <ToolCallBranch
-      renderSlot={renderSlot}
-      block={block}
-      cwd={cwd}
-      home={home}
-      openFile={openFile}
-      inspectCall={inspectCall}
-      loadImage={loadImage}
-      t={t}
-    />
+    <div onContextMenu={onContextMenu} data-tool-tree>
+      <ToolCallBranch
+        renderSlot={renderSlot}
+        block={block}
+        cwd={cwd}
+        home={home}
+        openFile={openFile}
+        inspectCall={inspectCall}
+        loadImage={loadImage}
+        t={t}
+      />
+      {menu}
+    </div>
   )
 }

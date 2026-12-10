@@ -76,3 +76,13 @@ export function basename(path: string): string {
   const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
   return at === -1 ? path : path.slice(at + 1)
 }
+
+/**
+ * Drop the trailing path segment, the folder that holds the file.
+ * @param path - Slash- or backslash-separated path.
+ * @returns The leading folder, or an empty string when the path has no separator.
+ */
+export function dirname(path: string): string {
+  const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  return at === -1 ? '' : path.slice(0, at)
+}

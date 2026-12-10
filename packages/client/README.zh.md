@@ -44,6 +44,8 @@ kind: "package-group"
 | [`ui-sidebar/`](ui-sidebar/README.zh.md) | 展示工作区与会话导航 | — |
 | [`resources/`](resources/README.zh.md) | 统一资源模型：`useResource` 会话标准钩子背后的协议提供方 | `ctx.resources` |
 | [`ui-sidebar-files/`](ui-sidebar-files/README.zh.md) | 右侧 Sidebar 的工作区文件树 tab 类型 | — |
+| [`ui-sidebar-changes/`](ui-sidebar-changes/README.zh.md) | 右侧 Sidebar 的「本次对话变更」tab 类型：列出本轮对话生成或修改过的全部文件并内联预览 | — |
+| [`ui-sidebar-archived/`](ui-sidebar-archived/README.zh.md) | 侧边栏「已归档对话」面板：可搜索，右键可恢复对话 | — |
 | [`ui-brand-official/`](ui-brand-official/README.zh.md) | 用官方名称与标记填充通用浏览器品牌 slot | — |
 | [`ui-workspace/`](ui-workspace/README.zh.md) | 提供工作区选择与创建界面 | — |
 | [`ui-conversation/`](ui-conversation/README.zh.md) | 展示当前对话及其输入界面 | — |

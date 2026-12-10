@@ -244,8 +244,15 @@ export async function revealNativePath(
       windowsPath = translated.stdout.replace(/[\r\n]+$/, '')
       if (windowsPath === '') throw new Error('wslpath returned no Windows path')
     }
-    // Explorer parses commas itself; a file URI preserves commas and whitespace in the path.
-    const target = pathToFileURL(windowsPath, { windows: true }).href.replaceAll(',', '%2C')
+    // Explorer's command line is not a URL decoder, and its `/select,` prefix
+    // splits what follows on commas. Percent-encoding a non-ASCII directory is
+    // therefore invisible to it (`file:///C:/…/%E6%8A%A5…` opens nothing at all),
+    // so a path without commas goes in literally, encoding intact; the URL form
+    // is kept only for the comma case it exists for, where a literal path would
+    // be cut in two.
+    const target = windowsPath.includes(',')
+      ? pathToFileURL(windowsPath, { windows: true }).href.replaceAll(',', '%2C')
+      : windowsPath
     try {
       await run('explorer.exe', ['/select,', target], signal)
     } catch (error) {

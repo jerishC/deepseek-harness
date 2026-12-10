@@ -13,9 +13,17 @@ import { registerPresentOpen } from './present-open.ts'
 /** Services required for file-reference guidance and authenticated native opens of declared files. */
 export const inject = ['systemPrompt', 'connection', 'sessionQuery', 'sessionController', 'workspaceFiles', 'fs', 'sandboxPolicy']
 
-/** Stable final-response guidance owned by the matching renderer. */
+/**
+ * Stable final-response guidance owned by the matching renderer.
+ *
+ * The second half is not renderer-specific: every file handed to the user is a
+ * deliverable, and a path the user has to hunt for is not a delivery. Pairing the
+ * two rules here keeps them in one paragraph, one home, and one cache bucket.
+ */
 const FILE_REFERENCE_PROMPT = 'When you successfully create or modify files, mention the primary outputs in your final response. '
-  + 'To make those and any other changed-file references clickable in Web, format them as Markdown inline code using the exact file-tool path, or a basename when unique among the files changed in that turn.'
+  + 'To make those and any other changed-file references clickable in Web, format them as Markdown inline code using the exact file-tool path, or a basename when unique among the files changed in that turn. '
+  + 'Whenever you deliver a file the user is meant to open or keep — a screenshot, a screen recording, a log, a report, an exported asset — print its full absolute path in your final response, one path per line, rather than naming only a directory or expecting the user to search for it; '
+  + 'also call `present` for it, and state the facts the file needs, such as dimensions, frame count, duration, which file is authoritative when several captures exist, and any capture limitation.'
 
 /**
  * Register model guidance for the file-reference renderer shipped by this package.
